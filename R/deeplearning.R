@@ -144,13 +144,12 @@ DeepLearning <- function(formula,
     result
 }
 
-#' @importFrom keras3 load_model
 #' @importFrom reticulate py_is_null_xptr
 #' @importFrom stats setNames
 prepareDLChartData <- function(x, ...)
 {
     if (py_is_null_xptr(x[["original"]])) {
-        x[["original"]] <- load_model(x[["original.serial"]])
+        x[["original"]] <- loadSerializedModel(x[["original.serial"]])
     }
     output.type <- x[["output"]]
     if (output.type == "Accuracy") {
@@ -304,7 +303,6 @@ padMetrics <- function(cv)
 #' @importFrom flipData Observed
 #' @importFrom flipU IsCount
 #' @importFrom utils read.table
-#' @importFrom keras3 load_model
 #' @importFrom reticulate py_is_null_xptr
 #' @importFrom graphics plot
 #' @export
@@ -312,7 +310,7 @@ padMetrics <- function(cv)
 print.DeepLearning <- function(x, ...)
 {
     if (py_is_null_xptr(x[["original"]])) {
-        x[["original"]] <- load_model(x[["original.serial"]])
+        x[["original"]] <- loadSerializedModel(x[["original.serial"]])
     }
 
     if (x[["output"]] == "Accuracy") {
@@ -339,14 +337,14 @@ print.DeepLearning <- function(x, ...)
 #' If omitted, the \code{data} supplied to \code{DeepLearning()} is used before any filtering.
 #' @param ... Additional arguments to pass to predict.DeepLearning.
 #' @importFrom flipData CheckPredictionVariables ValidateNewData
-#' @importFrom keras3 op_argmax load_model
+#' @importFrom keras3 op_argmax
 #' @importFrom reticulate py_is_null_xptr
 #' @importFrom stats complete.cases
 #' @export
 predict.DeepLearning <- function(object, newdata = NULL, ...)
 {
     if (py_is_null_xptr(object[["original"]])) {
-        object[["original"]] <- load_model(object[["original.serial"]])
+        object[["original"]] <- loadSerializedModel(object[["original.serial"]])
     }
 
     newdata <- ValidateNewData(object, newdata)
@@ -384,7 +382,6 @@ predict.DeepLearning <- function(object, newdata = NULL, ...)
 }
 
 #' @importFrom flipData ValidateNewData
-#' @importFrom keras3 load_model
 #' @importFrom reticulate py_is_null_xptr
 #' @export
 Probabilities.DeepLearning <- function(object, newdata = NULL, ...)
@@ -393,7 +390,7 @@ Probabilities.DeepLearning <- function(object, newdata = NULL, ...)
     newdata <- ValidateNewData(object, newdata)
 
     if (py_is_null_xptr(object[["original"]])) {
-        object[["original"]] <- load_model(object[["original.serial"]])
+        object[["original"]] <- loadSerializedModel(object[["original.serial"]])
     }
 
     X <- as.matrix(AsNumeric(newdata))
@@ -414,4 +411,42 @@ Probabilities.DeepLearning <- function(object, newdata = NULL, ...)
     }
     colnames(probabilities) <- object[["outcome.levels"]]
     probabilities
+}
+
+# Outputs created with the keras package (Keras 2) store the model as the raw bytes of an HDF5 file.
+# keras3::load_model() writes raw bytes to a .keras file, which Keras 3 only reads as a zip archive,
+# so HDF5 bytes are written to a .h5 file and loaded with the legacy HDF5 loader instead.
+#' @importFrom keras3 load_model
+#' @noRd
+loadSerializedModel <- function(serialized.model)
+{
+    hdf5.signature <- as.raw(c(0x89, 0x48, 0x44, 0x46, 0x0d, 0x0a, 0x1a, 0x0a))
+    if (!identical(serialized.model[seq_along(hdf5.signature)], hdf5.signature)) {
+        return(load_model(serialized.model))
+    }
+    filepath <- tempfile(pattern = "keras_model-", fileext = ".h5")
+    on.exit(unlink(filepath), add = TRUE)
+    writeBin(serialized.model, filepath)
+    fixKeras2InputShape(filepath)
+    # The model is only used for prediction, so the Keras 2 optimizer and loss aren't restored
+    load_model(filepath, compile = FALSE)
+}
+
+# Keras 2.2 saved the input shape on the first layer as batch_input_shape, with no InputLayer.
+# Keras 3's legacy loader copies batch_input_shape to input_shape without dropping the batch
+# dimension, so the model expects an extra dimension. The saved configuration is rewritten to give
+# input_shape without the batch dimension. Configurations with an InputLayer already load correctly.
+#' @importFrom reticulate import py_set_item
+#' @noRd
+fixKeras2InputShape <- function(filepath)
+{
+    h5.file <- import("h5py")[["File"]](filepath, "r+")
+    on.exit(h5.file[["close"]](), add = TRUE)
+    config <- h5.file[["attrs"]][["model_config"]]
+    if (grepl(pattern = r"("class_name":\s*"InputLayer")", x = config)) {
+        return(invisible(NULL))
+    }
+    config <- gsub(pattern = r"("batch_input_shape":\s*\[null,\s*)", replacement = r"("input_shape": [)", x = config)
+    py_set_item(h5.file[["attrs"]], key = "model_config", value = config)
+    invisible(NULL)
 }
