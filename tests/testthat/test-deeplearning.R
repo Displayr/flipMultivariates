@@ -107,7 +107,7 @@ test_that("Deep Learning: predictions and probabilities", {
     expect_equal(Probabilities(reloaded), prob)
 })
 
-test_that("RS-24532: Output created with Keras 2 can be printed and predicted", {
+test_that("Deep Learning: output saved with Keras 2.12 can be printed and predicted", {
     # Created with the keras package (Keras 2), which saved the model as the raw bytes of an HDF5 file
     keras2.12.dl.output <- test_path("old-deeplearning-keras-2.12-output.rds") |> readRDS()
     keras2.12.dl.output[["original.serial"]][2:4] |> rawToChar() |> expect_equal("HDF")
@@ -119,11 +119,12 @@ test_that("RS-24532: Output created with Keras 2 can be printed and predicted", 
     prob <- Probabilities(keras2.12.dl.output)
     dim(prob) |> expect_equal(c(2000L, 2L))
     colnames(prob) |> expect_equal(keras2.12.dl.output[["outcome.levels"]])
-    predict(keras2.12.dl.output) |> as.character() |>
+    predict(keras2.12.dl.output) |>
+        as.character() |>
         expect_equal(colnames(prob)[max.col(prob, ties.method = "first")])
 })
 
-test_that("RS-24532: Output created with Keras 2.2 can be predicted", {
+test_that("Deep Learning: output saved with Keras 2.2 can be predicted", {
     # Keras 2.2 saved the input shape on the first Dense layer, with no InputLayer
     keras2.2.dl.output <- test_path("old-deeplearning-keras-2.2-output.rds") |> readRDS()
 
@@ -135,7 +136,8 @@ test_that("RS-24532: Output created with Keras 2.2 can be predicted", {
     predictions <- predict(keras2.2.dl.output)
     scored <- !is.na(predictions)
     observed <- keras2.2.dl.output[["model"]][[keras2.2.dl.output[["outcome.name"]]]]
-    table(observed[scored], predictions[scored]) |> as.vector() |>
+    table(observed[scored], predictions[scored]) |>
+        as.vector() |>
         expect_equal(as.vector(unclass(keras2.2.dl.output[["confusion"]])))
 })
 

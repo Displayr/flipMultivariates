@@ -413,9 +413,8 @@ Probabilities.DeepLearning <- function(object, newdata = NULL, ...)
     probabilities
 }
 
-# Outputs created with the keras package (Keras 2) store the model as the raw bytes of an HDF5 file.
-# keras3::load_model() writes raw bytes to a .keras file, which Keras 3 only reads as a zip archive,
-# so HDF5 bytes are written to a .h5 file and loaded with the legacy HDF5 loader instead.
+# Outputs saved with Keras 2 hold the model as HDF5 bytes, but keras3::load_model() writes raw bytes to a .keras
+# file, which Keras 3 reads only as a zip archive. HDF5 bytes are loaded from a .h5 file instead.
 #' @importFrom keras3 load_model
 #' @noRd
 loadSerializedModel <- function(serialized.model)
@@ -432,10 +431,8 @@ loadSerializedModel <- function(serialized.model)
     load_model(filepath, compile = FALSE)
 }
 
-# Keras 2.2 saved the input shape on the first layer as batch_input_shape, with no InputLayer.
-# Keras 3's legacy loader copies batch_input_shape to input_shape without dropping the batch
-# dimension, so the model expects an extra dimension. The saved configuration is rewritten to give
-# input_shape without the batch dimension. Configurations with an InputLayer already load correctly.
+# Keras 2.2 saved batch_input_shape on the first layer, with no InputLayer. Keras 3 copies it to input_shape
+# with the batch dimension kept, so it is rewritten as input_shape without the batch dimension.
 #' @importFrom reticulate import py_set_item
 #' @noRd
 fixKeras2InputShape <- function(filepath)
