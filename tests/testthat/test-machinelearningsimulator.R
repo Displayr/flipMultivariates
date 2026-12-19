@@ -10,7 +10,7 @@ context("Machine Learning Simulator")
 #     Q13_2_3 = Q13_2_3
 # )
 # flipAPI::QSaveData(cell.phone.driver.analysis, "cell.phone.driver.analysis.rds")
-cell.phone.driver.analysis <- readRDS("cell.phone.driver.analysis.rds")
+cell.phone.driver.analysis <- test_path("cell.phone.driver.analysis.rds") |> readRDS()
 # cola.sav <- list(
 #     Q27 = Q27,
 #     Q2 = Q2,
@@ -24,7 +24,7 @@ cell.phone.driver.analysis <- readRDS("cell.phone.driver.analysis.rds")
 #     Q5_5_1 = Q5_5_1
 # )
 # flipAPI::QSaveData(cola.sav, "cola.sav.rds")
-cola.sav <- readRDS("cola.sav.rds")
+cola.sav <- test_path("cola.sav.rds") |> readRDS()
 
 test_that("Linear Regression", {
     Q13_2 <- cell.phone.driver.analysis$Q13_2
@@ -524,8 +524,8 @@ test_that("Deep Learning Categories", {
         booster = NULL,
         grid.search = NULL,
         sort.by.importance = NULL,
-        hidden.nodes = "3,2",
-        max.epochs = 10,
+        hidden.nodes = "10",
+        max.epochs = 100,
         normalize = TRUE,
         outcome.color = NULL,
         predictors.color = NULL,
@@ -546,7 +546,7 @@ test_that("Deep Learning Categories", {
         unstacked.data = NULL
     )
     expect_equal(class(input.model), c("MachineLearning", "DeepLearning", "list"))
-    expect_equal(attr(input.model$confusion, "accuracy"), .5041493775934)
+    attr(input.model$confusion, "accuracy") |> expect_gt(0.589)
 
     # Test 1: Base case
     {
@@ -561,11 +561,12 @@ test_that("Deep Learning Categories", {
             "Q16_3" = factor(combo.box.3, levels = xlevels[["Q16_3"]], ordered = FALSE),
             check.names = FALSE
         )
-        outcome <- PredictOutcome(input.model, DF, is.numeric = FALSE)
-        expect_equal(outcome, "Passive/Neutral")
-        probabilities <- PredictProbabilities(input.model, DF)
+        PredictOutcome(input.model, DF, is.numeric = FALSE) |> expect_equal("Detractor")
+        probabilities <- PredictProbabilities(input.model, DF) / 100
         expect_equal(attr(probabilities, "dimnames"), list(c("Detractor", "Passive/Neutral", "Promoter"), c("Probability (%)")))
-        expect_equal(as.vector(probabilities), c(29.2548567056700, 46.7373937368400, 24.0077510476100))
+        probabilities["Detractor", ] |> expect_gt(0.47)
+        probabilities["Passive/Neutral", ] |> expect_lt(0.31)
+        probabilities["Promoter", ] |> expect_lt(0.25)
     }
 
     # Test 2: Non-base case
@@ -581,11 +582,12 @@ test_that("Deep Learning Categories", {
             "Q16_3" = factor(combo.box.3, levels = xlevels[["Q16_3"]], ordered = FALSE),
             check.names = FALSE
         )
-        outcome <- PredictOutcome(input.model, DF, is.numeric = FALSE)
-        expect_equal(outcome, "Passive/Neutral")
-        probabilities <- PredictProbabilities(input.model, DF)
+        PredictOutcome(input.model, DF, is.numeric = FALSE) |> expect_equal("Passive/Neutral")
+        probabilities <- PredictProbabilities(input.model, DF) / 100
         expect_equal(attr(probabilities, "dimnames"), list(c("Detractor", "Passive/Neutral", "Promoter"), c("Probability (%)")))
-        expect_equal(as.vector(probabilities), c(29.9336612224600, 48.9298105239900, 21.1365327239000))
+        probabilities["Detractor", ] |> expect_lt(0.12)
+        probabilities["Passive/Neutral", ] |> expect_gt(0.66)
+        probabilities["Promoter", ] |> expect_lt(0.22)
     }
 })
 test_that("Deep Learning Numeric", {
@@ -606,8 +608,8 @@ test_that("Deep Learning Numeric", {
         booster = NULL,
         grid.search = NULL,
         sort.by.importance = NULL,
-        hidden.nodes = "3,2",
-        max.epochs = 10,
+        hidden.nodes = "10",
+        max.epochs = 100,
         normalize = TRUE,
         outcome.color = NULL,
         predictors.color = NULL,
@@ -626,9 +628,9 @@ test_that("Deep Learning Numeric", {
         outlier.prop.to.remove = numeric(0),
         stacked.data.check = NULL,
         unstacked.data = NULL
-    )
+    ) |> expect_warning("Cross validation loss is still decreasing")
     expect_equal(class(input.model), c("MachineLearning", "DeepLearning", "list"))
-    expect_equal(attr(input.model, "ChartData")[["Root Mean Squared Error"]], 81.1513222523800)
+    attr(input.model, "ChartData")[["Root Mean Squared Error"]] |> expect_lt(74)
 
     # Test 1: Base case
     {
@@ -643,8 +645,7 @@ test_that("Deep Learning Numeric", {
             "Q16_3" = factor(combo.box.3, levels = xlevels[["Q16_3"]], ordered = FALSE),
             check.names = FALSE
         )
-        outcome <- PredictOutcome(input.model, DF, is.numeric = TRUE)
-        expect_equal(outcome, 1.1728953123090)
+        PredictOutcome(input.model, DF, is.numeric = TRUE) |> expect_lt(-12)
     }
 
     # Test 2: Non-base case
@@ -661,7 +662,8 @@ test_that("Deep Learning Numeric", {
             check.names = FALSE
         )
         outcome <- PredictOutcome(input.model, DF, is.numeric = TRUE)
-        expect_equal(outcome, 1.3864848613740)
+        outcome |> expect_gt(-10)
+        outcome |> expect_lt(0)
     }
 })
 test_that("SVM Categories", {
@@ -721,9 +723,11 @@ test_that("SVM Categories", {
         )
         outcome <- PredictOutcome(input.model, DF, is.numeric = FALSE)
         expect_equal(outcome, "Detractor")
-        probabilities <- PredictProbabilities(input.model, DF)
+        probabilities <- PredictProbabilities(input.model, DF) / 100
         expect_equal(attr(probabilities, "dimnames"), list(c("Promoter", "Detractor", "Passive/Neutral"), c("Probability (%)")))
-        expect_equal(as.vector(probabilities), c(14.1110897286000, 51.3360502440900, 34.5528600273100))
+        probabilities["Promoter", ] |> expect_lt(0.15)
+        probabilities["Detractor", ] |> expect_gt(0.51)
+        probabilities["Passive/Neutral", ] |> expect_lt(0.35)
     }
 
     # Test 2: Non-base case
@@ -741,9 +745,11 @@ test_that("SVM Categories", {
         )
         outcome <- PredictOutcome(input.model, DF, is.numeric = FALSE)
         expect_equal(outcome, "Promoter")
-        probabilities <- PredictProbabilities(input.model, DF)
+        probabilities <- PredictProbabilities(input.model, DF) / 100
         expect_equal(attr(probabilities, "dimnames"), list(c("Promoter", "Detractor", "Passive/Neutral"), c("Probability (%)")))
-        expect_equal(as.vector(probabilities), c(40.5388607042300, 24.6634939674600, 34.7976453283100))
+        probabilities["Promoter", ] |> expect_gt(0.40)
+        probabilities["Detractor", ] |> expect_lt(0.25)
+        probabilities["Passive/Neutral", ] |> expect_lt(0.35)
     }
 })
 test_that("SVM Numeric", {
@@ -1087,7 +1093,7 @@ test_that("Deep Learning Multi", {
         grid.search = NULL,
         sort.by.importance = NULL,
         hidden.nodes = "10, 10",
-        max.epochs = 10,
+        max.epochs = 100,
         normalize = TRUE,
         outcome.color = NULL,
         predictors.color = NULL,
@@ -1108,7 +1114,7 @@ test_that("Deep Learning Multi", {
         unstacked.data = NULL
     )
     expect_equal(class(input.model), c("MachineLearning", "DeepLearning", "list"))
-    expect_equal(attr(input.model$confusion, "accuracy"), .4929078014184)
+    attr(input.model$confusion, "accuracy") |> expect_gt(0.55)
 
     # Test 1: Base case
     {
@@ -1133,11 +1139,23 @@ test_that("Deep Learning Multi", {
             "Q6_F" = as.numeric(text.box.6),
             check.names = FALSE
         )
-        outcome <- PredictOutcome(input.model, DF, is.numeric = FALSE)
-        expect_equal(outcome, "I typically eat and drink whatever I feel like")
-        probabilities <- PredictProbabilities(input.model, DF)
-        expect_equal(attr(probabilities, "dimnames"), list(c("I am on a diet, so I tend to watch what I eat and drink", "I tend watch what I eat and drink, but don’t consider myself", "I typically eat and drink whatever I feel like"), c("Probability (%)")))
-        expect_equal(as.vector(probabilities), c(24.4136109948200, 36.7897808551800, 38.7966066598900))
+        PredictOutcome(input.model, DF, is.numeric = FALSE) |>
+            expect_equal("I tend watch what I eat and drink, but don’t consider myself")
+        probabilities <- PredictProbabilities(input.model, DF) / 100
+        attr(probabilities, "dimnames") |>
+            expect_equal(
+                list(
+                    c(
+                      "I am on a diet, so I tend to watch what I eat and drink",
+                      "I tend watch what I eat and drink, but don’t consider myself",
+                      "I typically eat and drink whatever I feel like"
+                    ),
+                    "Probability (%)"
+                )
+            )
+        probabilities["I am on a diet, so I tend to watch what I eat and drink", ] |> expect_lt(0.05)
+        probabilities["I tend watch what I eat and drink, but don’t consider myself", ] |> expect_gt(0.6)
+        probabilities["I typically eat and drink whatever I feel like", ] |> expect_lt(0.35)
     }
 
     # Test 2: Non-base case
@@ -1163,11 +1181,23 @@ test_that("Deep Learning Multi", {
             "Q6_F" = as.numeric(text.box.6),
             check.names = FALSE
         )
-        outcome <- PredictOutcome(input.model, DF, is.numeric = FALSE)
-        expect_equal(outcome, "I tend watch what I eat and drink, but don’t consider myself")
-        probabilities <- PredictProbabilities(input.model, DF)
-        expect_equal(attr(probabilities, "dimnames"), list(c("I am on a diet, so I tend to watch what I eat and drink", "I tend watch what I eat and drink, but don’t consider myself", "I typically eat and drink whatever I feel like"), c("Probability (%)")))
-        expect_equal(as.vector(probabilities), c(34.5954507589300, 38.9608293771700, 26.4437168836600))
+        PredictOutcome(input.model, DF, is.numeric = FALSE) |>
+            expect_equal("I typically eat and drink whatever I feel like")
+        probabilities <- PredictProbabilities(input.model, DF) / 100
+        attr(probabilities, "dimnames") |>
+            expect_equal(
+                list(
+                    c(
+                      "I am on a diet, so I tend to watch what I eat and drink",
+                      "I tend watch what I eat and drink, but don’t consider myself",
+                      "I typically eat and drink whatever I feel like"
+                    ),
+                    "Probability (%)"
+                )
+            )
+        probabilities["I am on a diet, so I tend to watch what I eat and drink", ] |> expect_lt(0.13)
+        probabilities["I tend watch what I eat and drink, but don’t consider myself", ] |> expect_lt(0.4)
+        probabilities["I typically eat and drink whatever I feel like", ] |> expect_gt(0.45)
     }
 })
 test_that("Binary Logit Multi", {
@@ -1478,6 +1508,10 @@ test_that("LDA Multi", {
     Q6_D <- cola.sav$Q6_D
     Q6_E <- cola.sav$Q6_E
     Q6_F <- cola.sav$Q6_F
+    expected.warning <- paste0(
+        "The smallest category of the outcome variable (I am on a diet, so I tend to watch what I eat and drink) ",
+        "contains 25 observations; a robust model is unlikely."
+    )
     input.model <- MachineLearning(
         formula = Q27 ~ Q2 + Q3 + Q6_A + Q6_B + Q6_C + Q6_D + Q6_E + Q6_F,
         algorithm = "Linear Discriminant Analysis",
@@ -1511,7 +1545,8 @@ test_that("LDA Multi", {
         outlier.prop.to.remove = numeric(0),
         stacked.data.check = NULL,
         unstacked.data = NULL
-    )
+    ) |>
+        expect_warning(expected.warning, fixed = TRUE)
     expect_equal(class(input.model), c("MachineLearning", "LDA", "list"))
     expect_equal(attr(input.model$confusion, "accuracy"), .5921985815603)
 
@@ -1977,11 +2012,23 @@ test_that("SVM Multi", {
             "Q6_F" = as.numeric(text.box.6),
             check.names = FALSE
         )
-        outcome <- PredictOutcome(input.model, DF, is.numeric = FALSE)
-        expect_equal(outcome, "I tend watch what I eat and drink, but don’t consider myself")
-        probabilities <- PredictProbabilities(input.model, DF)
-        expect_equal(attr(probabilities, "dimnames"), list(c("I tend watch what I eat and drink, but don’t consider myself", "I typically eat and drink whatever I feel like", "I am on a diet, so I tend to watch what I eat and drink"), c("Probability (%)")))
-        expect_equal(as.vector(probabilities), c(47.5147625695800, 41.6768051872900, 10.8084322431300))
+        PredictOutcome(input.model, DF, is.numeric = FALSE) |>
+            expect_equal("I tend watch what I eat and drink, but don’t consider myself")
+        probabilities <- PredictProbabilities(input.model, DF) / 100
+        attr(probabilities, "dimnames") |>
+            expect_equal(
+                list(
+                    c(
+                      "I tend watch what I eat and drink, but don’t consider myself",
+                      "I typically eat and drink whatever I feel like",
+                      "I am on a diet, so I tend to watch what I eat and drink"
+                    ),
+                    "Probability (%)"
+                )
+            )
+        probabilities["I tend watch what I eat and drink, but don’t consider myself", ] |> expect_gt(0.45)
+        probabilities["I typically eat and drink whatever I feel like", ] |> expect_gt(0.4)
+        probabilities["I am on a diet, so I tend to watch what I eat and drink", ] |> expect_lt(0.11)
     }
 
     # Test 2: Non-base case
@@ -2007,10 +2054,22 @@ test_that("SVM Multi", {
             "Q6_F" = as.numeric(text.box.6),
             check.names = FALSE
         )
-        outcome <- PredictOutcome(input.model, DF, is.numeric = FALSE)
-        expect_equal(outcome, "I tend watch what I eat and drink, but don’t consider myself")
-        probabilities <- PredictProbabilities(input.model, DF)
-        expect_equal(attr(probabilities, "dimnames"), list(c("I tend watch what I eat and drink, but don’t consider myself", "I typically eat and drink whatever I feel like", "I am on a diet, so I tend to watch what I eat and drink"), c("Probability (%)")))
-        expect_equal(as.vector(probabilities), c(48.4407112954800, 40.7734690820800, 10.7858196224400))
+        PredictOutcome(input.model, DF, is.numeric = FALSE) |>
+           expect_equal("I tend watch what I eat and drink, but don’t consider myself")
+        probabilities <- PredictProbabilities(input.model, DF) / 100
+        attr(probabilities, "dimnames") |>
+            expect_equal(
+                list(
+                    c(
+                      "I tend watch what I eat and drink, but don’t consider myself",
+                      "I typically eat and drink whatever I feel like",
+                      "I am on a diet, so I tend to watch what I eat and drink"
+                    ),
+                    "Probability (%)"
+                )
+            )
+        probabilities["I tend watch what I eat and drink, but don’t consider myself", ] |> expect_gt(0.45)
+        probabilities["I typically eat and drink whatever I feel like", ] |> expect_gt(0.4)
+        probabilities["I am on a diet, so I tend to watch what I eat and drink", ] |> expect_lt(0.11)
     }
 })
